@@ -22,12 +22,10 @@ Design (per the brief's predictive/generative separation, taken further):
     from a fixed template -- the LLM never gets to phrase or influence the
     verdict, which is what keeps prompt injection from being able to talk its
     way into an approval.
-  * A vehicle match that isn't a clean/exact catalogue hit is treated as
-    TENTATIVE: instead of being locked in silently, the state machine holds
-    it in state["pending"] and asks the applicant to explicitly confirm
-    ("Did you mean X? yes/no") before it counts towards readiness. This is
-    deterministic (Python decides what counts as tentative, and whether a
-    reply counts as confirmation) -- the LLM only phrases the question.
+  * Vehicle matching is lenient by design (matches chatbot_llm._match_vehicle):
+    a catalogue hit auto-fills make/variant/product code, but a vehicle ABC
+    hasn't seen before is never rejected or blocked on -- the applicant's own
+    text is kept as-is and the unseen-safe pipeline handles it downstream.
   * No reason codes / SHAP explanation are surfaced in chat by design (only
     decision + next steps) -- this is a deliberately more minimal disclosure
     than the other two chat front-ends (chatbot.py / chatbot_llm.py) in this
@@ -83,19 +81,13 @@ def _catalog_block() -> str:
     return "## CURRENT VEHICLE CATALOGUE (the only vehicles ABC Credit finances)\n" + ", ".join(names)
 
 
-def _status_block(collected: dict, missing: list[str], pending: dict | None) -> str:
+def _status_block(collected: dict, missing: list[str]) -> str:
     if collected:
         known = "; ".join(f"{k}={v}" for k, v in collected.items())
     else:
         known = "(nothing yet)"
     need = ", ".join(missing) if missing else "nothing -- all required fields are confirmed"
-    block = f"Collected so far: {known}\nStill needed: {need}"
-    if pending:
-        block += (f'\nAwaiting confirmation: the applicant said "{pending["raw"]}" for '
-                   f'{pending["key"]}, best guess is "{pending["candidate"]}" -- a system message '
-                   f"has already asked them to confirm yes/no; don't ask about this field again "
-                   f"unless their reply clearly wasn't a yes/no answer to it.")
-    return block
+    return f"Collected so far: {known}\nStill needed: {need}"
 
 
 def _fields_schema() -> dict:
@@ -119,11 +111,11 @@ def _response_schema() -> dict:
     }
 
 
-def _ask_llm(history: list[dict], collected: dict, missing: list[str], pending: dict | None) -> dict:
+def _ask_llm(history: list[dict], collected: dict, missing: list[str]) -> dict:
     system = (_load_system_md() + "\n\n" + _catalog_block() + "\n\n"
-              + _status_block(collected, missing, pending))
+              + _status_block(collected, missing))
     resp = llm_client._client().messages.create(
-        model=llm_client.MODEL, max_tokens=500, system=system,
+        model=llm_client.MODEL, max_tokens=500, system=system, temperature=0.2,
         output_config={"format": {"type": "json_schema", "schema": _response_schema()}},
         messages=history,
     )
@@ -149,57 +141,44 @@ def _offline_turn(user_text: str, collected: dict, missing: list[str]) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-def _vehicle_match(raw: str):
-    """Match free text against the catalogue and report match confidence.
-    Returns (match_or_None, tentative). tentative=True means the match is a
-    best-guess (e.g. a bare brand name matching several catalogue entries, or
-    the loose whole-word fallback) and should be confirmed with the applicant
-    rather than locked in silently -- see chatbot_llm._match_vehicle."""
-    match, confident = chatbot_llm._match_vehicle(raw, return_confidence=True)
-    if match is None:
-        return None, False
-    return match, not confident
-
-
 def _validate_field(step: tuple, raw_text: str):
-    """Deterministically validate one extracted field. Returns (value, error,
-    tentative). `value` uses the same representation chatbot_llm._assemble()
-    expects (matched vehicle key, parsed int, matched category string, ...).
-    Stricter than the pipeline's own unseen-safe tolerance on purpose: in a
-    chat, an unrecognised category should be clarified, not silently passed
-    through. `tentative=True` means the value is a plausible best-guess that
-    should be confirmed with the applicant before being treated as final."""
+    """Deterministically validate one extracted field. Returns (value, error).
+    `value` uses the same representation chatbot_llm._assemble() expects
+    (matched vehicle key, parsed int, matched category string, ...). Stricter
+    than the pipeline's own unseen-safe tolerance on purpose for most fields:
+    in a chat, an unrecognised category should be clarified, not silently
+    passed through. Vehicle is the one deliberate exception -- matching is a
+    convenience, never a gate (mirrors chatbot_llm._match_vehicle /
+    _collect_value): a catalogue hit is used when found, otherwise the
+    applicant's own text is kept as-is and passed through untouched."""
     key, prompt, kind, choices, essential = step
     raw = (raw_text or "").strip()
     if raw == "":
-        return None, None, False
+        return None, None
 
     if kind == "vehicle":
-        match, tentative = _vehicle_match(raw)
-        if match is None:
-            return None, (f'I couldn\'t match "{raw}" to a vehicle in our catalogue -- could you '
-                           f"give the model name (e.g. Raider, Apache, Jupiter, NTORQ) or pick from the list?"), False
-        return match, None, tentative
+        match = chatbot_llm._match_vehicle(raw)
+        return (match or raw), None
 
     if kind == "yesno":
         low = raw.lower()
         if low in _YES:
-            return "PAST_LOANS_ACTIVE", None, False
+            return "PAST_LOANS_ACTIVE", None
         if low in _NO:
-            return "NO_PAST_LOANS", None, False
-        return None, f'I didn\'t catch a clear yes/no about an existing loan from "{raw}" -- could you confirm?', False
+            return "NO_PAST_LOANS", None
+        return None, f'I didn\'t catch a clear yes/no about an existing loan from "{raw}" -- could you confirm?'
 
     if kind == "cat" and choices:
         up = raw.upper()
         match = next((c for c in choices if c.upper() == up), None)
         if match is None:
-            return None, f'"{raw}" isn\'t one of the options I recognise ({", ".join(choices)}) -- which fits best?', False
-        return match, None, False
+            return None, f'"{raw}" isn\'t one of the options I recognise ({", ".join(choices)}) -- which fits best?'
+        return match, None
 
     value, error = chatbot_mod._validate(key, kind, choices, raw)
     if error:
-        return None, error, False
-    return value, None, False
+        return None, error
+    return value, None
 
 
 def new_session() -> dict:
@@ -207,7 +186,6 @@ def new_session() -> dict:
         "session_id": "CHAT" + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f"),
         "history": [],       # Anthropic-format turns, LLM conversational memory
         "collected": {},     # key -> validated value (chatbot_llm._assemble()-ready)
-        "pending": None,     # {"key", "candidate", "raw"} awaiting explicit yes/no confirmation
         "done": False,
         "result": None,
     }
@@ -244,38 +222,13 @@ def respond(state: dict, user_text: str) -> str:
         state["done"] = True
         return "We've covered a lot of ground in this chat — please start a new one to continue."
 
-    # -- Fast, fully deterministic path: a pending confirmation awaiting yes/no. -- #
-    pending = state.get("pending")
-    if pending:
-        low = user_text.lower()
-        if low in _YES:
-            state["collected"][pending["key"]] = pending["candidate"]
-            state["pending"] = None
-            state["history"].append({"role": "user", "content": user_text})
-            final = _next_prompt_or_finalize(state)
-            if final is not None:
-                return final
-            missing_after = [k for k in ESSENTIAL_KEYS if k not in state["collected"]]
-            reply = f"Great, noted. {STEP_BY_KEY[missing_after[0]][1]}"
-            state["history"].append({"role": "assistant", "content": reply})
-            return reply
-        if low in _NO:
-            state["pending"] = None
-            state["history"].append({"role": "user", "content": user_text})
-            reply = f"No problem -- {STEP_BY_KEY[pending['key']][1]}"
-            state["history"].append({"role": "assistant", "content": reply})
-            return reply
-        # Not a clear yes/no -- drop the pending confirmation and fall through to
-        # normal extraction, so a correction like "no I meant the Raider" just works.
-        state["pending"] = None
-
     missing_before = [k for k in ESSENTIAL_KEYS if k not in state["collected"]]
     state["history"].append({"role": "user", "content": user_text})
 
     used_offline = not llm_client.online()
     try:
         if not used_offline:
-            out = _ask_llm(state["history"], state["collected"], missing_before, state.get("pending"))
+            out = _ask_llm(state["history"], state["collected"], missing_before)
         else:
             out = _offline_turn(user_text, state["collected"], missing_before)
     except Exception:
@@ -283,28 +236,16 @@ def respond(state: dict, user_text: str) -> str:
         out = _offline_turn(user_text, state["collected"], missing_before)
 
     notes = []
-    new_pending = None
     for key, raw in (out.get("fields") or {}).items():
         if key not in STEP_BY_KEY or raw in (None, ""):
             continue
         if key in state["collected"]:
             continue  # already locked in -- don't let later chatter overwrite a valid answer
-        value, error, tentative = _validate_field(STEP_BY_KEY[key], str(raw))
+        value, error = _validate_field(STEP_BY_KEY[key], str(raw))
         if error:
             notes.append(error)
-        elif value is not None and tentative:
-            if new_pending is None:  # hold the first tentative match for confirmation
-                new_pending = {"key": key, "candidate": value, "raw": str(raw)}
         elif value is not None:
             state["collected"][key] = value
-
-    if new_pending is not None:
-        state["pending"] = new_pending
-        reply = f'Just to confirm — are you financing the {new_pending["candidate"]}? (yes/no)'
-        if notes:
-            reply = " ".join(notes) + "\n\n" + reply
-        state["history"].append({"role": "assistant", "content": reply})
-        return reply
 
     final = _next_prompt_or_finalize(state)
     if final is not None:
