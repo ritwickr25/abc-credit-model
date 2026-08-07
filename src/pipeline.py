@@ -6,8 +6,8 @@ correctly and -- crucially for this brief -- never breaks on an unseen category:
 
   numeric         -> median impute + (configurable) scaler
   binary flags    -> passthrough (already 0/1, no NaN by construction)
-  ordinal tier    -> impute + OrdinalEncoder(order), unknown -> -1
   low-card cats   -> impute + OneHotEncoder(handle_unknown="infrequent_if_exist")
+                     (includes Final_Tier -- a plain one-hot region flag, not ordinal)
   high-card cats  -> TargetEncoder (internally cross-fitted => leakage-safe)
 
 The FeatureEngineer runs first (inside the same pipeline) so engineered columns
@@ -19,7 +19,7 @@ from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import (
-    OneHotEncoder, OrdinalEncoder, TargetEncoder,
+    OneHotEncoder, TargetEncoder,
     StandardScaler, RobustScaler, MinMaxScaler, PowerTransformer,
 )
 
@@ -31,7 +31,6 @@ from features import (
 NUMERIC = C.NUMERIC_COLS + ENGINEERED_NUMERIC
 OHE_CATS = C.CATEGORICAL_COLS + ENGINEERED_CAT
 BINARY = ENGINEERED_BINARY  # 0/1 ints
-ORDINAL = C.ORDINAL_COLS
 HIGH_CARD = C.HIGH_CARD_COLS
 
 _SCALERS = {
@@ -59,15 +58,6 @@ def build_preprocessor(numeric_scaler: str = "robust", ohe_min_freq: float = 0.0
         num_steps.append(("scale", scaler))
     numeric_pipe = Pipeline(num_steps)
 
-    ordinal_pipe = Pipeline([
-        ("impute", SimpleImputer(strategy="most_frequent")),
-        ("ord", OrdinalEncoder(
-            categories=[C.FINAL_TIER_ORDER],
-            handle_unknown="use_encoded_value",
-            unknown_value=-1,        # unseen tier -> sentinel, pipeline never breaks
-        )),
-    ])
-
     ohe_pipe = Pipeline([
         ("impute", SimpleImputer(strategy="constant", fill_value="missing")),
         ("ohe", OneHotEncoder(
@@ -88,11 +78,10 @@ def build_preprocessor(numeric_scaler: str = "robust", ohe_min_freq: float = 0.0
         transformers=[
             ("num", numeric_pipe, numeric),
             ("bin", "passthrough", BINARY),
-            ("ord", ordinal_pipe, ORDINAL),
             ("ohe", ohe_pipe, OHE_CATS),
             ("hc", highcard_pipe, HIGH_CARD),
         ],
-        remainder="drop",          # ID, raw Pincode text, Model_Description dropped
+        remainder="drop",          # ID, raw Pincode (never selected above) dropped
         verbose_feature_names_out=True,
     )
     return pre

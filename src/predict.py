@@ -23,8 +23,10 @@ import joblib
 import config as C
 
 # The raw predictor fields the pipeline expects (order irrelevant; extras ignored).
+# Pincode is NOT a model input (see config.py) -- it's collected in the chat flow
+# only to derive Final_Tier, which is what actually reaches the model as a region flag.
 REQUIRED_FIELDS = [
-    "Qualifications", "Employment_Type", "Age", "Pincode", "Gender", "Product_Code",
+    "Qualifications", "Employment_Type", "Age", "Gender", "Product_Code",
     "Loan_Amount", "LTV", "Resident_Type", "Net_salary", "Final_Tier",
     "Make_Code", "Model_Description", "Model_Variant", "PAST_LOANS_ACTIVE",
 ]

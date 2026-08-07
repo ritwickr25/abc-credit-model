@@ -19,8 +19,11 @@ import config as C
 from modeling import full_metric_block
 
 # Business decision: FA:FR = 12:1 (risk-averse NBFC stance, honours the brief's
-# emphasis on catching risky applicants). Cost-min on validation -> ~0.59.
-FINAL_THRESHOLD = 0.59
+# emphasis on catching risky applicants). Read the cost-min@12:1 operating point
+# 04_final_eval.py already computed on VALIDATION -- never hardcode this number
+# here, it's specific to whatever model/feature-set 04 just trained.
+_meta_pre = json.loads((C.ARTIFACT_DIR / "model_metadata.json").read_text())
+FINAL_THRESHOLD = _meta_pre["val_operating_points"]["cost_min(12:1)"]["threshold"]
 
 # --------------------------------------------------------------------------- #
 # (1) Recompute TEST metrics at the adopted threshold; update artifacts.

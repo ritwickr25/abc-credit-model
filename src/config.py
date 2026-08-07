@@ -47,7 +47,9 @@ NUMERIC_COLS = ["Age", "Loan_Amount", "LTV", "Net_salary"]
 
 # Low/medium-cardinality categoricals -> one-hot (unseen-safe: handle_unknown="ignore")
 # Cardinalities observed in training: Qualifications 6, Employment_Type 8, Gender 2,
-# Product_Code 4, Resident_Type 3, Make_Code 12, Model_Variant 21 -> all OHE-friendly.
+# Product_Code 4, Resident_Type 3, Make_Code 12, Model_Variant 21, Final_Tier 7 ->
+# all OHE-friendly. Final_Tier is one-hot (a plain region flag) rather than ordinal
+# by design -- we deliberately don't assert an ordered risk gradient across tiers.
 CATEGORICAL_COLS = [
     "Qualifications",
     "Employment_Type",
@@ -56,10 +58,12 @@ CATEGORICAL_COLS = [
     "Resident_Type",
     "Make_Code",
     "Model_Variant",
+    "Final_Tier",
 ]
 
-# Ordinal categorical (natural order encoded in the numeric prefix, large city -> rural)
-ORDINAL_COLS = ["Final_Tier"]
+# No ordinal-encoded columns (Final_Tier moved to CATEGORICAL_COLS/one-hot above).
+ORDINAL_COLS: list[str] = []
+# Kept for reference/EDA ordering only -- no longer consulted by the encoding pipeline.
 FINAL_TIER_ORDER = [
     "01 Megapolis (A)",
     "02 Megapolis (B)",
@@ -73,13 +77,16 @@ FINAL_TIER_ORDER = [
 # Binary flag
 BINARY_COLS = ["PAST_LOANS_ACTIVE"]
 
-# High-cardinality categoricals -> target encoding via sklearn TargetEncoder,
-# which cross-fits internally (leakage-safe). Pincode 13,999 levels;
-# Model_Description 87 levels (kept as high-card rather than OHE to stay compact
-# and to lean on smoothed target stats).
-HIGH_CARD_COLS = ["Pincode", "Model_Description"]
+# High-cardinality categorical -> target encoding via sklearn TargetEncoder, which
+# cross-fits internally (leakage-safe). Model_Description has 87 levels (kept as
+# high-card rather than OHE to stay compact and lean on smoothed target stats).
+# Pincode is deliberately NOT a model input (13,999 raw levels, and Final_Tier
+# already carries the region signal we want) -- it's collected in the chat flow
+# only to derive Final_Tier via a lookup table, never passed to the model.
+HIGH_CARD_COLS = ["Model_Description"]
 
-# Free-text (used only to derive engineered features such as engine displacement)
+# Free-text (kept as a high-cardinality feature; no longer parsed for engineered
+# sub-features such as engine displacement -- see reports/REPORT.md for why).
 TEXT_COLS = ["Model_Description"]
 
 # Business policy constants (from brief: "Policy applies to ages 18 to 60")

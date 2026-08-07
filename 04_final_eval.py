@@ -293,7 +293,7 @@ def error_analysis(X_test, y_true, proba, thr):
     print("\n=== STEP 15: ERROR ANALYSIS (TEST) ===", flush=True)
     print(f"  False approvals (missed risky, FN): {len(fn)}", flush=True)
     print(f"  False rejections (lost good, FP):   {len(fp)}", flush=True)
-    for col in ["LTV", "Loan_Amount", "Net_salary", "income_to_loan"]:
+    for col in ["LTV", "Loan_Amount", "Net_salary", "emi_to_salary_ratio"]:
         a = pd.to_numeric(dfe[col], errors="coerce").astype(float)
         out[f"FN_median_{col}"] = float(a[fn.index].median())
         out[f"FP_median_{col}"] = float(a[fp.index].median())

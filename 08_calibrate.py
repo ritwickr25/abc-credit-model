@@ -27,7 +27,11 @@ from pipeline import build_full_pipeline
 from calibration import CalibratedPipeline
 from modeling import full_metric_block
 
-RAW_THR = 0.59  # chosen operating point in raw-score space (from 07)
+
+def _adopted_threshold() -> float:
+    """Read the raw-score threshold 07_finalize_all.py adopted, rather than
+    hardcoding it here too -- it's specific to whatever model just trained."""
+    return json.loads((C.ARTIFACT_DIR / "model_metadata.json").read_text())["threshold"]
 
 
 def ece(y, p, bins=10):
@@ -42,6 +46,7 @@ def ece(y, p, bins=10):
 
 
 def main():
+    RAW_THR = _adopted_threshold()
     s = make_splits()
     X_tr, y_tr = s["train"]; X_val, y_val = s["val"]; X_te, y_te = s["test"]
 
