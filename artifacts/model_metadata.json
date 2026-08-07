@@ -1,12 +1,12 @@
 {
   "family": "CatBoost",
   "hyperparameters": {
-    "iterations": 600,
-    "learning_rate": 0.013830437284495931,
+    "iterations": 1000,
+    "learning_rate": 0.012528398441206208,
     "depth": 5,
-    "l2_leaf_reg": 4.062153017277397,
-    "random_strength": 1.0532452341891103,
-    "bagging_temperature": 0.01554448880878645
+    "l2_leaf_reg": 11.32157659871603,
+    "random_strength": 1.0871106729108764,
+    "bagging_temperature": 0.8986484322336504
   },
   "threshold": 0.59,
   "cost_fa_over_fr": 12.0,
@@ -16,22 +16,20 @@
     "APPROVED": 0,
     "DECLINED": 1
   },
-  "n_features": 93,
+  "n_features": 90,
   "feature_names": [
     "num__Age",
     "num__Loan_Amount",
     "num__LTV",
     "num__Net_salary",
-    "num__income_to_loan",
-    "num__loan_to_income",
     "num__vehicle_value_est",
     "num__down_payment_est",
-    "num__engine_cc",
+    "num__estimated_emi",
+    "num__emi_to_salary_ratio",
     "bin__is_non_earner",
     "bin__age_outside_policy",
     "bin__high_ltv",
     "bin__past_loan_active",
-    "ord__Final_Tier",
     "ohe__Qualifications_GRAD",
     "ohe__Qualifications_HSC",
     "ohe__Qualifications_OTHERS",
@@ -82,6 +80,14 @@
     "ohe__Model_Variant_STAR CITY PLUS",
     "ohe__Model_Variant_XL 100CC",
     "ohe__Model_Variant_infrequent_sklearn",
+    "ohe__Final_Tier_01 Megapolis (A)",
+    "ohe__Final_Tier_02 Megapolis (B)",
+    "ohe__Final_Tier_03 Large Metro",
+    "ohe__Final_Tier_04 Metro",
+    "ohe__Final_Tier_05 Urban",
+    "ohe__Final_Tier_06 Semi-Urban",
+    "ohe__Final_Tier_07 Rural",
+    "ohe__Final_Tier_infrequent_sklearn",
     "ohe__age_band_25-35",
     "ohe__age_band_35-45",
     "ohe__age_band_45-60",
@@ -101,115 +107,106 @@
     "ohe__salary_band_<=20k",
     "ohe__salary_band_none",
     "ohe__salary_band_infrequent_sklearn",
-    "ohe__pincode_region_1",
-    "ohe__pincode_region_2",
-    "ohe__pincode_region_3",
-    "ohe__pincode_region_4",
-    "ohe__pincode_region_5",
-    "ohe__pincode_region_6",
-    "ohe__pincode_region_7",
-    "ohe__pincode_region_8",
-    "hc__Pincode",
     "hc__Model_Description"
   ],
   "test_metrics_chosen": {
     "threshold": 0.59,
-    "accuracy": 0.7729676546550239,
-    "precision_declined": 0.12953773831287543,
-    "recall_declined": 0.5801169590643275,
-    "f1_declined": 0.21178479931682323,
-    "roc_auc": 0.7782677957957138,
-    "pr_auc": 0.17402190257483607,
-    "balanced_accuracy": 0.6818933597814011,
-    "specificity": 0.7836697604984747,
-    "sensitivity": 0.5801169590643275,
-    "mcc": 0.19136314032458893,
-    "log_loss": 0.5655279762877872,
-    "tn": 12074,
-    "fp": 3333,
-    "fn": 359,
-    "tp": 496
+    "accuracy": 0.767556266141926,
+    "precision_declined": 0.12833545108005082,
+    "recall_declined": 0.5906432748538012,
+    "f1_declined": 0.21085594989561587,
+    "roc_auc": 0.7693795293929204,
+    "pr_auc": 0.1608819470350353,
+    "balanced_accuracy": 0.684008597899413,
+    "specificity": 0.777373920945025,
+    "sensitivity": 0.5906432748538012,
+    "mcc": 0.19178257439982202,
+    "log_loss": 0.5699459823946054,
+    "tn": 11977,
+    "fp": 3430,
+    "fn": 350,
+    "tp": 505
   },
   "test_metrics_0.5": {
     "threshold": 0.5,
-    "accuracy": 0.6670766203419014,
-    "precision_declined": 0.11000855431993156,
-    "recall_declined": 0.752046783625731,
-    "f1_declined": 0.1919402985074627,
-    "roc_auc": 0.7782677957957138,
-    "pr_auc": 0.17402190257483607,
-    "balanced_accuracy": 0.7072040239930433,
-    "specificity": 0.6623612643603557,
-    "sensitivity": 0.752046783625731,
-    "mcc": 0.19275546048111888,
-    "log_loss": 0.5655279762877872,
-    "tn": 10205,
-    "fp": 5202,
-    "fn": 212,
-    "tp": 643
+    "accuracy": 0.6536711351617267,
+    "precision_declined": 0.1051413456769714,
+    "recall_declined": 0.743859649122807,
+    "f1_declined": 0.1842410196987254,
+    "roc_auc": 0.7693795293929204,
+    "pr_auc": 0.1608819470350353,
+    "balanced_accuracy": 0.6962629199076746,
+    "specificity": 0.6486661906925424,
+    "sensitivity": 0.743859649122807,
+    "mcc": 0.18125579142187523,
+    "log_loss": 0.5699459823946054,
+    "tn": 9994,
+    "fp": 5413,
+    "fn": 219,
+    "tp": 636
   },
   "val_operating_points": {
     "max_F1": {
-      "threshold": 0.7068739918554848,
-      "precision": 0.19422043010752688,
-      "recall": 0.33801169590643276,
-      "f1": 0.24669227486128895
+      "threshold": 0.7123449335500706,
+      "precision": 0.1797979797979798,
+      "recall": 0.312280701754386,
+      "f1": 0.2282051282051282
     },
     "max_F2": {
-      "threshold": 0.5936212485551087,
-      "precision": 0.13225722468107265,
-      "recall": 0.5941520467836258,
-      "f1": 0.21635434412265758
+      "threshold": 0.5869315012713751,
+      "precision": 0.12462834489593658,
+      "recall": 0.5883040935672514,
+      "f1": 0.2056839092210182
     },
     "recall>=0.70": {
-      "threshold": 0.524304373749212,
-      "precision": 0.1122754491017964,
-      "recall": 0.7017543859649122,
-      "f1": 0.19357960961445395
+      "threshold": 0.514849301182964,
+      "precision": 0.10667853962600178,
+      "recall": 0.7005847953216374,
+      "f1": 0.18516228748068006
     },
     "cost_min(4:1)": {
-      "threshold": 0.78,
-      "precision": 0.26102292768959434,
-      "recall": 0.17309941520467836,
-      "f1": 0.20815752461322082,
-      "exp_cost": 3247.0
+      "threshold": 0.81,
+      "precision": 0.2747603833865815,
+      "recall": 0.10058479532163743,
+      "f1": 0.14726027397260275,
+      "exp_cost": 3303.0
     },
     "cost_min(8:1)": {
-      "threshold": 0.6900000000000001,
-      "precision": 0.1827033218785796,
-      "recall": 0.3730994152046784,
-      "f1": 0.24529027297193387,
-      "exp_cost": 5715.0
+      "threshold": 0.72,
+      "precision": 0.18543046357615894,
+      "recall": 0.29473684210526313,
+      "f1": 0.22764227642276422,
+      "exp_cost": 5931.0
     },
     "cost_min(12:1)": {
-      "threshold": 0.595,
-      "precision": 0.1327899027083881,
-      "recall": 0.5906432748538012,
-      "f1": 0.21683125805066553,
-      "exp_cost": 7498.0
+      "threshold": 0.59,
+      "precision": 0.12518853695324283,
+      "recall": 0.5824561403508772,
+      "f1": 0.20608317815021726,
+      "exp_cost": 7764.0
     }
   },
   "imbalance_study": {
     "class_weight (tuned)": {
-      "pr_auc": 0.15889,
-      "recall@0.5": 0.73471
+      "pr_auc": 0.14959,
+      "recall@0.5": 0.72267
     },
     "BalancedRandomForest": {
-      "pr_auc": 0.15029,
-      "recall@0.5": 0.62788
+      "pr_auc": 0.14511,
+      "recall@0.5": 0.62337
     },
     "SMOTE": {
-      "pr_auc": 0.13542,
-      "recall@0.5": 0.03536
+      "pr_auc": 0.13051,
+      "recall@0.5": 0.0321
     },
     "ADASYN": {
-      "pr_auc": 0.13476,
-      "recall@0.5": 0.02457
+      "pr_auc": 0.13047,
+      "recall@0.5": 0.02282
     }
   },
   "seed_stability_val_prauc": {
-    "mean": 0.16591602806120068,
-    "std": 0.00046851397456334766
+    "mean": 0.1580178655394164,
+    "std": 0.0006032986737770443
   },
   "trained_on": "train+val",
   "n_train_rows": 92147,
@@ -219,32 +216,12 @@
     "method": "isotonic",
     "fit_on": "validation",
     "raw_threshold": 0.59,
-    "calibrated_pd_threshold": 0.06941649899396378,
-    "brier_raw": 0.19563199001676965,
-    "brier_calibrated": 0.04681886359879885,
-    "ece_raw": 0.34593570862584233,
-    "ece_calibrated": 0.0026542748651423205,
-    "mean_pd_test": 0.052354768284694465,
+    "calibrated_pd_threshold": 0.06491228070175438,
+    "brier_raw": 0.1974160678505363,
+    "brier_calibrated": 0.04712825177228846,
+    "ece_raw": 0.3463146396282815,
+    "ece_calibrated": 0.000893997361704168,
+    "mean_pd_test": 0.052439822637164415,
     "actual_bad_rate_test": 0.05257655884885008
-  },
-  "deployed_model": "model_calibrated.joblib (CatBoost train-fit + isotonic val-calibrated)",
-  "decision_rule": "DECLINE if calibrated PD >= 0.0694 (6.9%)",
-  "test_metrics_calibrated": {
-    "threshold": 0.0694,
-    "accuracy": 0.7286926577296765,
-    "precision_declined": 0.11924641404410191,
-    "recall_declined": 0.6514619883040935,
-    "f1_declined": 0.20159247195077815,
-    "roc_auc": 0.7755928136257652,
-    "pr_auc": 0.15951668236628455,
-    "balanced_accuracy": 0.6922202522814684,
-    "specificity": 0.7329785162588434,
-    "sensitivity": 0.6514619883040935,
-    "mcc": 0.18962947848557518,
-    "log_loss": 0.18016770782271171,
-    "tn": 11293,
-    "fp": 4114,
-    "fn": 298,
-    "tp": 557
   }
 }

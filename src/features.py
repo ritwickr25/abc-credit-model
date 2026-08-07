@@ -10,7 +10,6 @@ Every engineered feature carries a one-line business justification.
 """
 from __future__ import annotations
 
-import re
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
@@ -19,13 +18,14 @@ import config as C
 
 # Column groups this transformer produces (referenced by the ColumnTransformer)
 ENGINEERED_NUMERIC = [
-    "income_to_loan",     # repayment capacity: monthly income / loan size
-    "loan_to_income",     # leverage / burden: loan size / monthly income
-    "vehicle_value_est",  # reconstructed asset value = Loan_Amount / (LTV/100)
-    "down_payment_est",   # skin in the game = vehicle value - loan
-    "engine_cc",          # vehicle displacement parsed from the model text
+    "vehicle_value_est",   # reconstructed asset value = Loan_Amount / (LTV/100)
+    "down_payment_est",    # skin in the game = vehicle value - loan
+    "estimated_emi",       # approximate monthly installment (see assumptions below)
+    "emi_to_salary_ratio", # repayment burden: EMI / monthly income -- the real
+                           # affordability signal (loan_to_income ignores tenure/
+                           # interest entirely; this replaces it, not adds to it)
 ]
-ENGINEERED_CAT = ["age_band", "ltv_band", "salary_band", "pincode_region"]
+ENGINEERED_CAT = ["age_band", "ltv_band", "salary_band"]
 ENGINEERED_BINARY = [
     "is_non_earner",       # Net_salary == 0 (student / non-earning member)
     "age_outside_policy",  # age beyond the stated 18-60 lending band
@@ -42,22 +42,21 @@ _LTV_LABELS = ["<=60", "60-75", "75-85", "85-95", "95+"]
 _SAL_BINS = [-1, 0, 20000, 30000, 45000, 75000, 1e12]
 _SAL_LABELS = ["none", "<=20k", "20-30k", "30-45k", "45-75k", "75k+"]
 
-_CC_RE = re.compile(r"(\d{2,4})\s*CC")
-_NUM_RE = re.compile(r"(\d{2,4})")
+# EMI assumptions: the dataset carries neither an interest rate nor a tenure per
+# applicant, so we apply one fixed, documented business assumption uniformly
+# (keeps the transform stateless/leakage-free -- no per-row info beyond what's
+# already in the row). 20% p.a. reducing-balance and a 36-month tenure are
+# standard for the Indian two-wheeler NBFC segment this portfolio serves.
+_EMI_ANNUAL_RATE = 0.20
+_EMI_TENURE_MONTHS = 36
+_EMI_MONTHLY_RATE = _EMI_ANNUAL_RATE / 12.0
 
 
-def _parse_engine_cc(variant: object, desc: object) -> float:
-    """Extract engine displacement (cc). Electric bikes -> 0. Unknown -> NaN."""
-    for text in (variant, desc):
-        if not isinstance(text, str):
-            continue
-        t = text.upper()
-        if "EBIKE" in t or "IQUBE" in t or "ELECTRIC" in t:
-            return 0.0
-        m = _CC_RE.search(t) or _NUM_RE.search(t)
-        if m:
-            return float(m.group(1))
-    return np.nan
+def _calc_emi(principal: pd.Series) -> pd.Series:
+    """Standard reducing-balance EMI: P*r*(1+r)^n / ((1+r)^n - 1)."""
+    r, n = _EMI_MONTHLY_RATE, _EMI_TENURE_MONTHS
+    factor = (1 + r) ** n
+    return principal * r * factor / (factor - 1)
 
 
 class FeatureEngineer(BaseEstimator, TransformerMixin):
@@ -86,11 +85,6 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
         ltv = self._num(df, "LTV")
         age = self._num(df, "Age")
 
-        # --- capacity / leverage ratios ------------------------------------ #
-        # +1 guards against divide-by-zero for non-earners; inf -> NaN (imputed).
-        df["income_to_loan"] = (salary / loan).replace([np.inf, -np.inf], np.nan)
-        df["loan_to_income"] = (loan / (salary + 1)).replace([np.inf, -np.inf], np.nan)
-
         # --- reconstructed vehicle economics ------------------------------- #
         # LTV = loan / vehicle_value * 100  =>  value = loan / (LTV/100).
         # A bigger down-payment (skin in the game) usually means lower risk.
@@ -98,11 +92,11 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
         df["vehicle_value_est"] = value
         df["down_payment_est"] = value - loan
 
-        # --- vehicle displacement ------------------------------------------ #
-        df["engine_cc"] = [
-            _parse_engine_cc(v, d)
-            for v, d in zip(self._raw(df, "Model_Variant"), self._raw(df, "Model_Description"))
-        ]
+        # --- repayment burden (EMI-based, see assumptions above) ----------- #
+        # +1 guards against divide-by-zero for non-earners; inf -> NaN (imputed).
+        emi = _calc_emi(loan)
+        df["estimated_emi"] = emi
+        df["emi_to_salary_ratio"] = (emi / (salary + 1)).replace([np.inf, -np.inf], np.nan)
 
         # --- binary risk flags --------------------------------------------- #
         df["is_non_earner"] = (salary.fillna(-1) == 0).astype(int)
@@ -119,14 +113,6 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
         df["age_band"] = pd.cut(age, bins=_AGE_BINS, labels=_AGE_LABELS).astype("string")
         df["ltv_band"] = pd.cut(ltv, bins=_LTV_BINS, labels=_LTV_LABELS).astype("string")
         df["salary_band"] = pd.cut(salary, bins=_SAL_BINS, labels=_SAL_LABELS).astype("string")
-
-        # --- geography: India postal zone = leading digit of the pincode ---- #
-        # 1st digit maps to a broad region (unseen-safe, ~9 levels vs 14k pincodes).
-        pin = self._raw(df, "Pincode").astype("string")
-        df["pincode_region"] = pin.str.replace(r"\.0$", "", regex=True).str[0]
-        df["pincode_region"] = df["pincode_region"].where(
-            df["pincode_region"].str.match(r"^[1-9]$").fillna(False), other=pd.NA
-        )
 
         # fill NaN band labels so the OHE sees an explicit "missing" category
         for col in ENGINEERED_CAT:
@@ -158,5 +144,5 @@ class InteractionEngineer(FeatureEngineer):
         df["ltv_x_loan"] = (ltv * loan) / 1e6
         df["ltv_sq"] = ltv ** 2
         df["ltv_x_nonearner"] = ltv * df["is_non_earner"]
-        df["burden_x_highltv"] = pd.to_numeric(df["loan_to_income"], errors="coerce") * df["high_ltv"]
+        df["burden_x_highltv"] = pd.to_numeric(df["emi_to_salary_ratio"], errors="coerce") * df["high_ltv"]
         return df

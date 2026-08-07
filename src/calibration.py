@@ -16,7 +16,8 @@ Design
   monotone, so ranking metrics (AUC/PR-AUC/KS) are preserved; only the
   probability axis is corrected.
 * Reason codes: per-applicant SHAP contributions (CatBoost native) are aggregated
-  from the 93 encoded features up to a small set of business concepts, then ranked.
+  from the encoded features (see artifacts/model_metadata.json for the exact count
+  and names) up to a small set of business concepts, then ranked.
   The concepts pushing hardest toward DECLINE become the adverse-action reasons.
 """
 from __future__ import annotations
@@ -32,19 +33,19 @@ REASON_CATALOG = [
     ("LTV_LOW_EQUITY",   "Loan-to-value / down-payment (collateral cushion)",
      ["ltv", "high_ltv", "down_payment", "vehicle_value"]),
     ("HIGH_LOAN_BURDEN", "Loan size relative to income (repayment burden)",
-     ["loan_to_income", "income_to_loan", "loan_amount"]),
+     ["emi_to_salary", "estimated_emi", "loan_amount"]),
     ("INCOME_WEAK",      "Self-reported income level",
      ["net_salary", "is_non_earner", "salary_band"]),
     ("NO_CREDIT_HISTORY","Prior loan / repayment track record",
      ["past_loan", "past_loans_active"]),
     ("GEOGRAPHIC_RISK",  "Location / region",
-     ["pincode", "final_tier"]),
+     ["final_tier"]),
     ("AGE_FACTOR",       "Applicant age",
      ["age"]),
     ("EMPLOYMENT_RISK",  "Employment / occupation type",
      ["employment_type"]),
     ("VEHICLE_RISK",     "Vehicle type / make / model",
-     ["product_code", "make_code", "model_", "engine_cc"]),
+     ["product_code", "make_code", "model_"]),
     ("QUALIFICATION",    "Education / qualification",
      ["qualifications"]),
     ("RESIDENCE",        "Residence type",
