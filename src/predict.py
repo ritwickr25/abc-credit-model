@@ -13,6 +13,8 @@ narration of the applicant's own risk factors (grounded in the EDA / SHAP driver
 """
 from __future__ import annotations
 import json
+import logging
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -28,6 +30,24 @@ REQUIRED_FIELDS = [
     "Loan_Amount", "LTV", "Resident_Type", "Net_salary", "Final_Tier",
     "Make_Code", "Model_Description", "Model_Variant", "PAST_LOANS_ACTIVE",
 ]
+
+# --------------------------------------------------------------------------- #
+# Logging: every predict_customer() call logs the fields it scored and a
+# breakdown of where the time went (model scoring vs SHAP reason-code
+# computation vs total). Prints to the console (visible under `streamlit run`
+# / `uvicorn`) AND to logs/predict.log for later review.
+# --------------------------------------------------------------------------- #
+logger = logging.getLogger("abc_credit.predict")
+if not logger.handlers:
+    logger.setLevel(logging.INFO)
+    _fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+    _fh = logging.FileHandler(C.LOG_DIR / "predict.log", encoding="utf-8")
+    _fh.setFormatter(_fmt)
+    _sh = logging.StreamHandler()
+    _sh.setFormatter(_fmt)
+    logger.addHandler(_fh)
+    logger.addHandler(_sh)
+    logger.propagate = False
 
 
 @lru_cache(maxsize=1)
@@ -86,17 +106,21 @@ def _risk_reasons(a: dict, p_decline: float) -> list[str]:
 def predict_customer(raw_applicant: dict) -> dict:
     """Score one applicant. Returns a calibrated PD, decision, confidence,
     plain-language risk factors and standardized adverse-action reason codes."""
+    t_start = time.perf_counter()
     model, meta, calibrated = _load()
 
     missing = [f for f in REQUIRED_FIELDS if f not in raw_applicant or raw_applicant[f] in (None, "")]
-    X = pd.DataFrame([{f: raw_applicant.get(f) for f in REQUIRED_FIELDS}])
+    fields = {f: raw_applicant.get(f) for f in REQUIRED_FIELDS}
+    X = pd.DataFrame([fields])
 
+    t_score0 = time.perf_counter()
     if calibrated:
         pd_decline = float(model.predict_pd(X)[0])                     # true PD
         thr = float(meta["calibration"]["calibrated_pd_threshold"])
     else:
         pd_decline = float(model.predict_proba(X)[:, 1][0])
         thr = float(meta["threshold"])
+    t_score_ms = (time.perf_counter() - t_score0) * 1000
 
     p_approve = 1.0 - pd_decline
     decision = C.POSITIVE_LABEL if pd_decline >= thr else C.NEGATIVE_LABEL
@@ -104,11 +128,21 @@ def predict_customer(raw_applicant: dict) -> dict:
 
     # standardized reason codes (adverse-action if declined, favourable if approved)
     reason_codes = []
+    t_shap_ms = 0.0
     if calibrated:
+        t_shap0 = time.perf_counter()
         try:
             reason_codes = model.reason_codes(X, top=4, favourable=(decision == C.NEGATIVE_LABEL))
         except Exception:
             reason_codes = []
+        t_shap_ms = (time.perf_counter() - t_shap0) * 1000
+
+    t_total_ms = (time.perf_counter() - t_start) * 1000
+    logger.info(
+        "predict_customer decision=%s pd=%.4f thr=%.4f missing=%s | "
+        "timing_ms: model=%.1f shap=%.1f total=%.1f | fields=%s",
+        decision, pd_decline, thr, missing, t_score_ms, t_shap_ms, t_total_ms, fields,
+    )
 
     return {
         "prob_approve": round(p_approve, 4),
@@ -122,6 +156,8 @@ def predict_customer(raw_applicant: dict) -> dict:
         "missing_fields": missing,
         "model_version": meta.get("family"),
         "calibrated": calibrated,
+        "timing_ms": {"model": round(t_score_ms, 2), "shap": round(t_shap_ms, 2),
+                      "total": round(t_total_ms, 2)},
     }
 
 
