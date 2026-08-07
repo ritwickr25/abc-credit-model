@@ -115,7 +115,7 @@ def _ask_llm(history: list[dict], collected: dict, missing: list[str]) -> dict:
     system = (_load_system_md() + "\n\n" + _catalog_block() + "\n\n"
               + _status_block(collected, missing))
     resp = llm_client._client().messages.create(
-        model=llm_client.MODEL, max_tokens=500, system=system,
+        model=llm_client.MODEL, max_tokens=500, system=system, temperature=0.2,
         output_config={"format": {"type": "json_schema", "schema": _response_schema()}},
         messages=history,
     )

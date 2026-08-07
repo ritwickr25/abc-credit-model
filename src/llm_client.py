@@ -8,6 +8,15 @@ It NEVER decides approve/decline. The decision is computed in predict_customer()
 
 If ANTHROPIC_API_KEY is set, calls Claude Haiku 4.5. Otherwise every method falls
 back to a deterministic rule-based path, so the whole chatbot is testable offline.
+
+Sampling: structured-extraction calls (normalize_answer here; chat_agent._ask_llm
+in the freeform agent) use temperature=0.2 -- low variance is worth more than
+phrasing diversity when the output is parsed as data (a field value, JSON). This
+does not affect the field's actual validity: every extracted value is still
+re-validated deterministically downstream (chatbot._validate / chat_agent's
+_validate_field), so this is a quality-of-extraction tweak, not a safety control.
+explain() is left at the API default (temperature unset -> 1.0) since it only
+produces applicant-facing prose, where natural variation is a plus, not a risk.
 """
 from __future__ import annotations
 import os, json
@@ -68,7 +77,7 @@ def normalize_answer(field: str, kind: str, choices, prompt: str, user_text: str
             f"return the closest allowed value. If unclear, value=null.")
     try:
         resp = _client().messages.create(
-            model=MODEL, max_tokens=128, system=SLOT_SYSTEM,
+            model=MODEL, max_tokens=128, system=SLOT_SYSTEM, temperature=0.2,
             output_config={"format": {"type": "json_schema", "schema": schema}},
             messages=[{"role": "user", "content": user}],
         )
