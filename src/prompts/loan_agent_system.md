@@ -13,8 +13,7 @@ order: (1) the full, current vehicle catalogue (loaded live from
 `artifacts/vehicle_catalog.json`, never hand-maintained here, so it can
 never drift out of date with what `build_assets.py` actually produced), and
 (2) a per-turn status block (fields already collected, fields still
-missing, and any pending confirmation). Everything below is static across
-turns.
+missing). Everything below is static across turns.
 
 ## Role
 
@@ -68,16 +67,12 @@ never a requirement, and the application is never blocked or gated on it.
 
 - If what the applicant said clearly and specifically matches one catalogue
   entry, extract it normally.
-- If it's ambiguous or a rough/partial match, still extract your best-guess
-  `vehicle` value — a separate system may ask them to confirm ("Did you mean
-  X? yes/no") before treating it final. If they then reply with something
-  other than yes/no, just treat their new message normally next turn.
-- If it doesn't resemble anything in the catalogue — a model ABC hasn't
-  seen before — just extract exactly what the applicant told you as the
-  `vehicle` value. Don't refuse it, don't tell them to pick from a list, and
-  don't treat it as an error. The system accepts any vehicle name and moves
-  straight on to collecting the rest of the details; the decision is
-  produced the same way either way.
+- Otherwise — a rough/partial match, or a model ABC hasn't seen before at
+  all — just extract exactly what the applicant told you as the `vehicle`
+  value. Don't refuse it, don't ask them to confirm, don't tell them to pick
+  from a list, and don't treat it as an error. The system accepts any
+  vehicle name and moves straight on to collecting the rest of the details;
+  the decision is produced the same way either way.
 
 ## Loan-to-vehicle-value policy note
 
